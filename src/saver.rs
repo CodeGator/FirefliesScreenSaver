@@ -1,4 +1,5 @@
-//! The screen saver windows: one per monitor, or one inside the preview box.
+//! The screen saver windows: the meadow on the main monitor and black on the rest, or one inside the
+//! preview box.
 
 use crate::gpu::{Gpu, pick_format};
 use crate::host;
@@ -146,7 +147,10 @@ fn clock_seed() -> u64 {
         .map_or(1, |d| d.as_nanos() as u64)
 }
 
-/// Runs full screen on every monitor until the user touches something.
+/// Marks a window that is only black, to darken a monitor that is not the main one.
+const DARK: isize = 2;
+
+/// Runs full screen on the main monitor, and darkens the others, until the user touches something.
 pub fn run(options: &Options, turn: &Turn) -> Result<(), String> {
     register()?;
     let mut monitors: Vec<RECT> = Vec::new();
@@ -164,24 +168,34 @@ pub fn run(options: &Options, turn: &Turn) -> Result<(), String> {
         return Err("No monitor was found.".to_string());
     }
     let gpu = Gpu::new()?;
-    let mut displays = Vec::new();
+    // The main monitor's corner is always the origin of the desktop.
+    let main = monitors
+        .iter()
+        .position(|m| m.left == 0 && m.top == 0)
+        .unwrap_or(0);
+    let style = (WS_EX_TOPMOST | WS_EX_TOOLWINDOW, WS_POPUP);
+    let window = create(style.0, style.1, monitors[main], null_mut())?;
+    let display = Display::new(&gpu, options, window, 0)?;
+    let mut dark = Vec::new();
     for (index, &bounds) in monitors.iter().enumerate() {
-        let window = create(
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
-            WS_POPUP,
-            bounds,
-            null_mut(),
-        )?;
-        displays.push(Display::new(&gpu, options, window, index)?);
+        if index != main {
+            let window = create(style.0, style.1, bounds, null_mut())?;
+            // SAFETY: The window is our own, and the value is a flag, not a pointer.
+            unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, DARK) };
+            dark.push(window);
+        }
     }
-    for display in &displays {
+    for &window in &dark {
         // SAFETY: A handle that is stale or null only makes the call fail.
-        unsafe { ShowWindow(display.window, SW_SHOW) };
+        unsafe { ShowWindow(window, SW_SHOW) };
     }
-    if let Some(display) = displays.first() {
-        take_focus(display.window);
-    }
-    play(&gpu, displays, options, Some(turn))
+    // SAFETY: A handle that is stale or null only makes the call fail.
+    unsafe { ShowWindow(display.window, SW_SHOW) };
+    take_focus(display.window);
+    let played = play(&gpu, vec![display], options, Some(turn));
+    // Give the other monitors back too.
+    hide_windows();
+    played
 }
 
 /// Brings a window to the front and gives it the keyboard. Windows refuses
@@ -439,8 +453,15 @@ unsafe extern "system" fn window_proc(
     // SAFETY: These are the arguments Windows passed to the window procedure. The pointers given to
     // the calls inside are to locals.
     unsafe {
-        let preview = GetWindowLongPtrW(window, GWLP_USERDATA) != 0;
+        let kind = GetWindowLongPtrW(window, GWLP_USERDATA);
+        let preview = kind == 1;
         match message {
+            WM_ERASEBKGND if kind == DARK => {
+                let mut area = RECT::default();
+                GetClientRect(window, &mut area);
+                FillRect(wparam as HDC, &area, GetStockObject(BLACK_BRUSH) as HBRUSH);
+                return 1;
+            }
             // Leave whatever is there until the first frame is drawn.
             WM_ERASEBKGND => return 1,
             WM_PAINT => {

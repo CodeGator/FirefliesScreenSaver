@@ -2,7 +2,7 @@
 
 A screen saver for Windows, written in Rust: fireflies over a meadow at dusk. Each blinks to its
 own beat, slowly falls into step with its neighbours, then the meadow scatters and starts over.
-Each monitor has a meadow of its own.
+The main monitor has the meadow, and any others go dark.
 
 <p align="center">
   <a href="https://github.com/CodeGator/FirefliesScreenSaver/actions/workflows/check.yml?query=branch%3Amain"><img alt="Check status" src="https://img.shields.io/github/actions/workflow/status/CodeGator/FirefliesScreenSaver/check.yml?branch=main&style=flat-square&label=check&labelColor=16222c&logo=github&logoColor=white"></a>
@@ -43,7 +43,7 @@ The installer is not code-signed, so Windows may warn before running it.
 
 | Switch | Does |
 | --- | --- |
-| `/s` | Run full screen on every monitor |
+| `/s` | Run full screen on the main monitor, and darken the others |
 | `/p <handle>` | Draw in the preview box |
 | `/c` or none | Show the settings |
 | `/x` or `/w` | Remove the Run key entry that older versions added |
