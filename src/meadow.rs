@@ -5,8 +5,12 @@ use std::f32::consts::TAU;
 
 /// The most there can be; the picture has room for this many.
 pub const MOST: usize = 180;
-/// Four numbers for each: x, height, nearness (0 far to 1 near) and glow.
-pub const LEN: usize = MOST * 4;
+/// Numbers kept for each: x, height, nearness (0 far to 1 near), glow, colour, then the two
+/// speeds (screen heights a second, across and up) and a spare.
+pub const STRIDE: usize = 8;
+pub const LEN: usize = MOST * STRIDE;
+/// Seconds between the flashes of a burst.
+const BURST_GAP: f32 = 0.3;
 /// Seconds from one scattering to the next.
 const ROUND: f32 = 330.0;
 /// Seconds at the start of a round with everyone ignoring each other.
@@ -40,6 +44,16 @@ struct Fly {
     rate: f32,
     glow: f32,
     since: f32,
+    /// Which of the colours the shader knows it glows: 0 yellow green, 1 warm yellow.
+    hue: f32,
+    /// How many flashes make up each blink.
+    burst: u32,
+    /// Flashes of the current blink still to come.
+    pending: u32,
+    /// Seconds until the next of them.
+    next: f32,
+    /// How fast it is flying, across and up, in screen heights a second.
+    velocity: [f32; 2],
 }
 
 pub struct Meadow {
@@ -62,6 +76,14 @@ impl Meadow {
         let flies = (0..count.min(MOST))
             .map(|_| {
                 let near = rng.unit().powf(1.6);
+                // Most are yellow green, and some a warmer, paler yellow.
+                let hue = if rng.unit() < 0.75 { 0.0 } else { 1.0 };
+                // Some blink twice or three times in quick succession, as some species do.
+                let burst = match rng.unit() {
+                    v if v < 0.7 => 1,
+                    v if v < 0.9 => 2,
+                    _ => 3,
+                };
                 Fly {
                     x: rng.range(0.0, aspect),
                     // Nearer ones range lower and higher; far ones hug the horizon.
@@ -72,6 +94,11 @@ impl Meadow {
                     rate: 0.0,
                     glow: 0.0,
                     since: 10.0,
+                    hue,
+                    burst,
+                    pending: 0,
+                    next: 0.0,
+                    velocity: [0.0; 2],
                 }
             })
             .collect();
@@ -101,8 +128,18 @@ impl Meadow {
     }
 
     fn pack(&mut self) {
-        for (slot, f) in self.data.as_chunks_mut::<4>().0.iter_mut().zip(&self.flies) {
-            *slot = [f.x, f.y, f.near, f.glow];
+        let slots = self.data.as_chunks_mut::<STRIDE>().0.iter_mut();
+        for (slot, f) in slots.zip(&self.flies) {
+            *slot = [
+                f.x,
+                f.y,
+                f.near,
+                f.glow,
+                f.hue,
+                f.velocity[0],
+                f.velocity[1],
+                0.0,
+            ];
         }
     }
 
@@ -118,20 +155,32 @@ impl Meadow {
         for f in &mut self.flies {
             f.heading += self.rng.range(-1.0, 1.0) * dt * 3.0;
             let speed = (0.008 + 0.022 * f.near) * self.speed;
-            f.x = (f.x + f.heading.cos() * speed * dt).rem_euclid(self.aspect);
-            f.y += f.heading.sin() * speed * 0.6 * dt;
+            f.velocity = [f.heading.cos() * speed, f.heading.sin() * speed * 0.6];
+            f.x = (f.x + f.velocity[0] * dt).rem_euclid(self.aspect);
+            f.y += f.velocity[1] * dt;
             let (low, high) = (0.14 - 0.06 * f.near, 0.36 + 0.24 * f.near);
             if (f.y < low && f.heading.sin() < 0.0) || (f.y > high && f.heading.sin() > 0.0) {
                 f.heading = -f.heading;
             }
 
             f.since += dt;
+            // The rest of a burst follows the first flash, without hurrying anyone else.
+            if f.pending > 0 {
+                f.next -= dt;
+                if f.next <= 0.0 {
+                    f.pending -= 1;
+                    f.next = BURST_GAP;
+                    f.since = 0.0;
+                }
+            }
             // A quick rise and a slower dying away.
             f.glow = (f.since / 0.08).min(1.0) * (-(f.since - 0.08).max(0.0) / 0.32).exp();
             f.phase += f.rate * dt;
             if f.phase >= 1.0 {
                 f.phase -= 1.0;
                 f.since = 0.0;
+                f.pending = f.burst - 1;
+                f.next = BURST_GAP;
                 flashed.push((f.x, f.y));
             }
         }

@@ -1,8 +1,11 @@
 # FirefliesScreenSaver
 
 A screen saver for Windows, written in Rust: fireflies over a meadow at dusk. Each blinks to its
-own beat, slowly falls into step with its neighbours, then the meadow scatters and starts over.
-The main monitor has the meadow, and any others go dark.
+own beat (some in twos and threes), slowly falls into step with its neighbours, then the meadow
+scatters and starts over. They glow yellow green or a warmer yellow, leave a faint
+streak as they fly, and light the grass and the pond they pass. The sky darkens from sunset to
+night as the moon rises, with shooting stars, the odd bat, drifting seeds and banks of fog. Choose
+the look in the settings. The main monitor has the meadow, and any others go dark.
 
 <p align="center">
   <a href="https://github.com/CodeGator/FirefliesScreenSaver/actions/workflows/check.yml?query=branch%3Amain"><img alt="Check status" src="https://img.shields.io/github/actions/workflow/status/CodeGator/FirefliesScreenSaver/check.yml?branch=main&style=flat-square&label=check&labelColor=16222c&logo=github&logoColor=white"></a>

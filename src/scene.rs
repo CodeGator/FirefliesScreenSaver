@@ -17,7 +17,7 @@ struct Uniforms {
     time: f32,
     fade: f32,
     count: u32,
-    _pad: u32,
+    theme: u32,
 }
 
 /// 1 while the picture shows, falling to 0 once it has had `dark_after` seconds, so that nothing
@@ -32,6 +32,8 @@ pub struct Scene {
     data: wgpu::Buffer,
     group: wgpu::BindGroup,
     meadow: Meadow,
+    /// The shader's number for the look chosen.
+    theme: u32,
     /// How far the fireflies have been moved on, in seconds.
     moved: f32,
 }
@@ -105,6 +107,7 @@ impl Scene {
             data,
             group,
             meadow,
+            theme: options.theme_number(),
             moved: 0.0,
         }
     }
@@ -127,7 +130,7 @@ impl Scene {
             time,
             fade: brightness,
             count: self.meadow.count() as u32,
-            _pad: 0,
+            theme: self.theme,
         };
         gpu.queue
             .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));

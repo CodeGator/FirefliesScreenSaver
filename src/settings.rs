@@ -1,7 +1,7 @@
 //! The settings dialog, and the helpers it shares with the About window.
 
 use crate::about;
-use crate::options::{ACTIVITY, DARK_AFTER, FLIES, IN_STEP, Options, QUALITIES};
+use crate::options::{ACTIVITY, DARK_AFTER, FLIES, IN_STEP, Options, QUALITIES, THEMES};
 use crate::win::{TITLE, error_box_over, instance, wide};
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
@@ -23,6 +23,7 @@ const ID_ACTIVITY: i32 = 104;
 const ID_ACTIVITY_LABEL: i32 = 105;
 const ID_DARK: i32 = 106;
 const ID_BATTERY: i32 = 114;
+const ID_THEME: i32 = 115;
 
 // Trackbar messages, which windows-sys does not define.
 const TBM_GETPOS: u32 = WM_USER;
@@ -332,7 +333,7 @@ pub fn show(options: &Options) {
     FONT.with(|font| *font.borrow_mut() = make_font(9.75, FW_NORMAL));
 
     let title = format!("{TITLE} Settings");
-    let window = dialog(&title, null_mut(), 304, 286, Some(settings_proc));
+    let window = dialog(&title, null_mut(), 304, 346, Some(settings_proc));
 
     child(window, "STATIC", "Quality:", 0, -1, [12, 9, 136, 23]);
     let qualities: Vec<&str> = QUALITIES.iter().map(|q| q.0).collect();
@@ -390,13 +391,28 @@ pub fn show(options: &Options) {
         "A black screen protects the display on long breaks",
     );
 
+    child(window, "STATIC", "Look:", 0, -1, [12, 129, 280, 23]);
+    let themes: Vec<&str> = THEMES.to_vec();
+    let theme = combo(
+        window,
+        ID_THEME,
+        &themes,
+        &options.theme,
+        [14, 153, 278, 200],
+    );
+    tooltip(
+        window,
+        theme,
+        "Sunset to night darkens the sky over the first quarter hour",
+    );
+
     child(
         window,
         "STATIC",
         "",
         0,
         ID_ACTIVITY_LABEL,
-        [12, 131, 280, 23],
+        [12, 191, 280, 23],
     );
     let activity = trackbar(
         window,
@@ -404,7 +420,7 @@ pub fn show(options: &Options) {
         ACTIVITY,
         1,
         options.activity,
-        [12, 155, 280, 45],
+        [12, 215, 280, 45],
     );
     tooltip(window, activity, "How restless should the fireflies be?");
 
@@ -412,7 +428,7 @@ pub fn show(options: &Options) {
         window,
         "Dim and slow down on battery",
         ID_BATTERY,
-        [12, 208, 280, 22],
+        [12, 268, 280, 22],
         options.battery_saver,
     );
     tooltip(
@@ -421,15 +437,15 @@ pub fn show(options: &Options) {
         "Saves power while the computer is unplugged",
     );
 
-    button(window, "About", 0, ID_ABOUT, [12, 244, 82, 28]);
+    button(window, "About", 0, ID_ABOUT, [12, 304, 82, 28]);
     button(
         window,
         "OK",
         BS_DEFPUSHBUTTON as u32,
         ID_OK,
-        [122, 244, 82, 28],
+        [122, 304, 82, 28],
     );
-    button(window, "Cancel", 0, ID_CANCEL, [210, 244, 82, 28]);
+    button(window, "Cancel", 0, ID_CANCEL, [210, 304, 82, 28]);
 
     update_labels(window);
     run_dialog(window);
@@ -452,6 +468,9 @@ fn save(dialog: HWND) -> bool {
     }
     if let Some(&(_, minutes)) = DARK_AFTER.get(selection(dialog, ID_DARK)) {
         options.dark_minutes = minutes;
+    }
+    if let Some(&name) = THEMES.get(selection(dialog, ID_THEME)) {
+        options.theme = name.to_string();
     }
     options.battery_saver = is_checked(dialog, ID_BATTERY);
     if let Err(error) = options.save() {

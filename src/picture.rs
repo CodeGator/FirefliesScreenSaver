@@ -2,12 +2,14 @@
 //! `cargo test --release -- --ignored`. The pictures are target/picture-*.png.
 
 use crate::gpu::Gpu;
-use crate::options::{FLIES, Options};
+use crate::options::{FLIES, Options, THEMES};
 use crate::scene::Scene;
 
 const WIDTH: u32 = 1720;
 const HEIGHT: u32 = 720;
-const SECONDS: f32 = 20.0;
+/// How far into the saver the picture is; late enough that the night sky with the "Sunset to
+/// night" look has come on.
+const SECONDS: f32 = 700.0;
 
 fn picture(gpu: &Gpu, options: &Options) -> Vec<u8> {
     let format = wgpu::TextureFormat::Rgba8Unorm;
@@ -84,6 +86,33 @@ fn every_amount_draws_a_meadow() {
             "{}/target/picture-{}.png",
             env!("CARGO_MANIFEST_DIR"),
             name.to_lowercase()
+        );
+        let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+        let mut png = png::Encoder::new(file, WIDTH, HEIGHT);
+        png.set_color(png::ColorType::Rgba);
+        png.set_depth(png::BitDepth::Eight);
+        png.write_header()
+            .unwrap()
+            .write_image_data(&pixels)
+            .unwrap();
+    }
+}
+
+#[test]
+#[ignore = "needs a graphics card, and is for looking at"]
+fn every_look_draws_a_meadow() {
+    let gpu = Gpu::new().unwrap();
+    for name in THEMES {
+        let options = Options {
+            theme: name.to_string(),
+            ..Options::default()
+        };
+        let pixels = picture(&gpu, &options);
+        gpu.check().unwrap();
+        let path = format!(
+            "{}/target/look-{}.png",
+            env!("CARGO_MANIFEST_DIR"),
+            name.to_lowercase().replace(' ', "-")
         );
         let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
         let mut png = png::Encoder::new(file, WIDTH, HEIGHT);

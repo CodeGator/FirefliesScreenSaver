@@ -32,6 +32,9 @@ pub const DARK_AFTER: [(&str, u32); 4] = [
     ("Never", 0),
 ];
 
+/// The looks to choose from. The first drifts from sunset into night over the first quarter hour.
+pub const THEMES: [&str; 4] = ["Sunset to night", "Dusk", "Night", "Misty"];
+
 pub const ACTIVITY: std::ops::RangeInclusive<i32> = 1..=5;
 /// What each step of the activity setting multiplies the fireflies' speed by.
 const PACE: [f32; 5] = [0.4, 0.7, 1.0, 1.8, 3.0];
@@ -47,6 +50,8 @@ pub struct Options {
     pub activity: i32,
     /// One of the names in `IN_STEP`.
     pub in_step: String,
+    /// One of the names in `THEMES`.
+    pub theme: String,
     /// One of the times in `DARK_AFTER`.
     pub dark_minutes: u32,
     /// Whether the screen saver is dimmer, and does less work, while the computer runs on its
@@ -61,6 +66,7 @@ impl Default for Options {
             fireflies: FLIES[1].0.to_string(),
             activity: 3,
             in_step: IN_STEP[2].0.to_string(),
+            theme: THEMES[0].to_string(),
             dark_minutes: 30,
             battery_saver: true,
         }
@@ -88,6 +94,7 @@ impl Options {
         take(&map, "Fireflies", &mut options.fireflies);
         take(&map, "Activity", &mut options.activity);
         take(&map, "InStep", &mut options.in_step);
+        take(&map, "Theme", &mut options.theme);
         take(&map, "DarkMinutes", &mut options.dark_minutes);
         take(&map, "BatterySaver", &mut options.battery_saver);
         options.activity = options.activity.clamp(*ACTIVITY.start(), *ACTIVITY.end());
@@ -121,6 +128,11 @@ impl Options {
             .iter()
             .find(|i| i.0 == self.in_step)
             .map_or(IN_STEP[2].1, |i| i.1)
+    }
+
+    /// The shader's number for the look, 0 if the name is not one of `THEMES`.
+    pub fn theme_number(&self) -> u32 {
+        THEMES.iter().position(|t| *t == self.theme).unwrap_or(0) as u32
     }
 
     /// How long the screen saver shows before going dark, in seconds.
@@ -230,11 +242,12 @@ mod tests {
     fn round_trips() {
         let json = concat!(
             r#"{"Quality":"Low","Fireflies":"Many","Activity":5,"InStep":"Never","#,
-            r#""DarkMinutes":0,"BatterySaver":false}"#
+            r#""Theme":"Misty","DarkMinutes":0,"BatterySaver":false}"#
         );
         let options = Options::from_json(json);
         assert_eq!((options.detail(), options.flies()), (0.5, 180));
         assert_eq!(options.pull(), 0.0);
+        assert_eq!(options.theme_number(), 3);
         assert_eq!(options.dark_after(), None);
         assert_eq!(serde_json::to_string(&options).unwrap(), json);
     }
